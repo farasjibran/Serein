@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import semanticRelease from 'semantic-release';
 import { generateReleaseNotes } from './notes.mjs';
+import { updateCask } from './cask.mjs';
 
 const require = createRequire(import.meta.url);
 const mode = process.argv[2];
@@ -39,22 +40,20 @@ function releaseExists() {
 const resumed = plan !== null && releaseExists();
 if (plan && !resumed) checkTapAccess();
 
-// The cask lives in its own tap repository so users do not clone this one. The tap file is the
-// single source of truth; releases only rewrite its version and checksum.
+// The cask lives in its own tap repository so users do not clone this one.
 function publishCask() {
-  const asset = `release-assets/serein-${plan.gitTag}-macOS-ARM64.zip`;
-  const checksum = createHash('sha256').update(readFileSync(asset)).digest('hex');
+  const checksums = Object.fromEntries(['ARM64', 'X64'].map(arch => {
+    const asset = `release-assets/serein-${plan.gitTag}-macOS-${arch}.zip`;
+    const checksum = createHash('sha256').update(readFileSync(asset)).digest('hex');
+    return [arch === 'ARM64' ? 'arm' : 'intel', checksum];
+  }));
   const gh = args => execFileSync('gh', args, {
     encoding: 'utf8', env: { ...process.env, GH_TOKEN: tapToken },
   });
   const endpoint = `repos/${tapRepo}/contents/${caskPath}`;
   const current = JSON.parse(gh(['api', `${endpoint}?ref=main`]));
   const source = Buffer.from(current.content, 'base64').toString('utf8');
-  assert.match(source, /^  version "[^"]+"$/m, 'Cannot locate Homebrew cask version');
-  assert.match(source, /^  sha256 "[0-9a-f]{64}"$/m, 'Cannot locate Homebrew cask checksum');
-  const updated = source
-    .replace(/(^  version ")[^"]+("$)/m, `$1${plan.version}$2`)
-    .replace(/(^  sha256 ")[^"]+("$)/m, `$1${checksum}$2`);
+  const updated = updateCask(source, plan.version, checksums);
   if (updated === source) return;
   gh([
     'api', endpoint, '--method', 'PUT',

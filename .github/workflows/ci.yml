@@ -16,10 +16,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, windows-11-arm, ubuntu-latest]
+        os: [macos-latest, macos-15-intel, windows-latest, windows-11-arm, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1
+      - name: Select Xcode with macOS 26 SDK
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
       # Steps in one parallel group must not share a Cargo target directory.
       - parallel:
           - name: Mac signing regression (offline)
@@ -68,6 +71,27 @@ jobs:
         with:
           name: serein-${{ runner.os }}-${{ runner.arch }}-unsigned
           path: dist/
+  intel-draft-package:
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == true
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Select Xcode with macOS 26 SDK
+        run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - name: Package Intel app
+        run: |
+          cargo xtask package
+          lipo -verify_arch x86_64 dist/Serein.app/Contents/MacOS/serein
+          codesign --verify --strict dist/Serein.app
+          ditto -c -k --keepParent dist/Serein.app Serein-macOS-X64-adhoc.zip
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: serein-macOS-X64-adhoc
+          path: Serein-macOS-X64-adhoc.zip
+          if-no-files-found: error
+          retention-days: 14
   extension-sdk:
     runs-on: ubuntu-latest
     steps:

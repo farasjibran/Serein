@@ -7,6 +7,7 @@ import { analyzeCommits } from '@semantic-release/commit-analyzer';
 import { generateNotes } from '@semantic-release/release-notes-generator';
 import getLastRelease from './node_modules/semantic-release/lib/get-last-release.js';
 import { generateReleaseNotes } from './notes.mjs';
+import { updateCask } from './cask.mjs';
 
 const logger = { log() {} };
 for (const [message, expected] of [
@@ -55,7 +56,30 @@ assert(!nightlyNotes.includes('notification sounds'));
 const workflow = load(readFileSync('.github/workflows/release.yml', 'utf8'));
 assert.deepEqual(Object.keys(workflow.on), ['schedule', 'workflow_dispatch']);
 assert(workflow.jobs.build.strategy.matrix.os.includes('windows-11-arm'));
-for (const job of Object.values(workflow.jobs)) {
+assert(workflow.jobs.build.strategy.matrix.os.includes('macos-15-intel'));
+const intelXcode = workflow.jobs.build.steps.find(step => step.name === 'Select Xcode with macOS 26 SDK');
+assert(intelXcode.run.includes('Xcode_26.3.app'));
+const ciWorkflow = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
+const draftPackage = ciWorkflow.jobs['intel-draft-package'];
+assert.equal(draftPackage['runs-on'], 'macos-15-intel');
+assert(draftPackage.if.includes('draft == true'));
+assert(draftPackage.steps.some(step => step.run?.includes('lipo -verify_arch x86_64')));
+assert(draftPackage.steps.some(step => step.with?.name === 'serein-macOS-X64-adhoc'));
+const caskSource = readFileSync('Casks/serein.rb', 'utf8');
+const checksums = { arm: 'a'.repeat(64), intel: 'b'.repeat(64) };
+const cask = updateCask(caskSource, '1.2.3', checksums);
+assert(cask.includes('arch arm: "ARM64", intel: "X64"'));
+assert(cask.includes(`sha256 arm: "${checksums.arm}", intel: "${checksums.intel}"`));
+assert(cask.includes('macOS-#{arch}.zip'));
+assert(!cask.includes('depends_on arch: :arm64'));
+assert.equal(updateCask(cask, '1.2.3', checksums), cask);
+assert.throws(() => updateCask(caskSource, '1.2.3', { ...checksums, intel: 'invalid' }));
+const nextChecksums = { arm: 'c'.repeat(64), intel: 'd'.repeat(64) };
+const nextCask = updateCask(cask, '1.2.4', nextChecksums);
+assert(nextCask.includes('version "1.2.4"'));
+assert(nextCask.includes(`sha256 arm: "${nextChecksums.arm}", intel: "${nextChecksums.intel}"`));
+assert.throws(() => updateCask(cask.replace('macOS-#{arch}.zip', 'other.zip'), '1.2.3', checksums));
+for (const job of [...Object.values(workflow.jobs), draftPackage]) {
   for (const step of job.steps ?? []) {
     if (step.run && step.shell !== 'pwsh') execFileSync('bash', ['-n'], { input: step.run });
   }
