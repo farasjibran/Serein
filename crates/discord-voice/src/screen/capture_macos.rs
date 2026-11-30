@@ -10,7 +10,7 @@ use screencapturekit::{
 	cm::{CMSampleBufferExt, CMSampleBufferSCExt},
 	content_sharing_picker::{
 		SCContentSharingPicker, SCContentSharingPickerConfiguration, SCContentSharingPickerMode,
-		SCPickerOutcome,
+		SCPickerFilterOutcome,
 	},
 	cv::CVPixelBufferLockFlags,
 	prelude::*,
@@ -139,6 +139,29 @@ fn await_picker<T>(
 	}
 }
 
+fn picker_filter_outcome(outcome: SCPickerFilterOutcome) -> Result<SCContentFilter, &'static str> {
+	match outcome {
+		SCPickerFilterOutcome::Filter(filter) => Ok(filter),
+		SCPickerFilterOutcome::Cancelled => Err("Screen sharing cancelled"),
+		SCPickerFilterOutcome::Error(_) => Err("Could not open the macOS sharing picker"),
+	}
+}
+
+fn picked_filter_within_limits(width: f64, height: f64, scale: f64) -> bool {
+	let pixels_within_limit = |points: f64, limit: u32| {
+		let pixels = points * scale;
+		pixels.is_finite() && pixels >= 1.0 && pixels < f64::from(limit) + 1.0
+	};
+	width.is_finite()
+		&& height.is_finite()
+		&& scale.is_finite()
+		&& width > 0.0
+		&& height > 0.0
+		&& scale > 0.0
+		&& pixels_within_limit(width, MAX_SOURCE_WIDTH)
+		&& pixels_within_limit(height, MAX_SOURCE_HEIGHT)
+}
+
 fn choose_with_system_picker(
 	stop: &AtomicBool,
 	teardown: &AtomicBool,
@@ -151,13 +174,10 @@ fn choose_with_system_picker(
 	]);
 	config.set_allows_changing_selected_content(false);
 	let (send, receive) = mpsc::sync_channel(1);
-	SCContentSharingPicker::show(&config, move |outcome| {
-		let result = match outcome {
-			SCPickerOutcome::Picked(result) => Ok(result),
-			SCPickerOutcome::Cancelled => Err("Screen sharing cancelled"),
-			SCPickerOutcome::Error(_) => Err("Could not open the macOS sharing picker"),
-		};
-		let _ = send.try_send(result);
+	// The metadata API accesses unavailable KVC keys on macOS 14; the filter-only
+	// callback keeps the native picker without constructing that metadata result.
+	SCContentSharingPicker::show_filter(&config, move |outcome| {
+		let _ = send.try_send(picker_filter_outcome(outcome));
 	});
 	let result = await_picker(
 		receive,
@@ -167,22 +187,17 @@ fn choose_with_system_picker(
 	if result.is_err() {
 		SCContentSharingPicker::deactivate();
 	}
-	let picked = result?;
-	let (width, height) = picked.pixel_size();
-	let (points_width, points_height) = picked.size();
-	if width == 0
-		|| height == 0
-		|| width > MAX_SOURCE_WIDTH
-		|| height > MAX_SOURCE_HEIGHT
-		|| !points_width.is_finite()
-		|| !points_height.is_finite()
-		|| points_width <= 0.0
-		|| points_height <= 0.0
-	{
+	let filter = result?;
+	let size = filter.content_rect().size;
+	if !picked_filter_within_limits(
+		size.width,
+		size.height,
+		f64::from(filter.point_pixel_scale()),
+	) {
 		SCContentSharingPicker::deactivate();
 		return Err("Selected screen or window is unavailable or too large");
 	}
-	Ok(picked.filter())
+	Ok(filter)
 }
 
 struct Handler {
@@ -544,10 +559,58 @@ impl Drop for Capture {
 
 #[cfg(test)]
 mod tests {
-	use super::{await_picker, content_pixels};
-	use screencapturekit::cg::CGRect;
+	use super::{await_picker, content_pixels, picked_filter_within_limits, picker_filter_outcome};
+	use screencapturekit::{cg::CGRect, content_sharing_picker::SCPickerFilterOutcome};
 	use std::sync::{atomic::AtomicBool, mpsc};
 	use std::time::{Duration, Instant};
+
+	#[test]
+	fn picker_avoids_metadata_path_that_throws_on_macos_14() {
+		// Selecting through the metadata API raises an Objective-C exception on macOS 14.
+		// The real picker cannot be opened in an unattended test, so pin the API choice.
+		let production = include_str!("capture_macos.rs")
+			.split("#[cfg(test)]")
+			.next()
+			.unwrap();
+		assert!(production.contains("SCContentSharingPicker::show_filter("));
+		assert!(!production.contains("SCContentSharingPicker::show("));
+	}
+
+	#[test]
+	fn picker_filter_errors_preserve_cancellation_and_failure() {
+		assert!(matches!(
+			picker_filter_outcome(SCPickerFilterOutcome::Cancelled),
+			Err("Screen sharing cancelled")
+		));
+		assert!(matches!(
+			picker_filter_outcome(SCPickerFilterOutcome::Error(String::new())),
+			Err("Could not open the macOS sharing picker")
+		));
+	}
+
+	#[test]
+	fn picker_rejects_invalid_dimensions() {
+		for (width, height, scale, expected) in [
+			(1440.0, 900.0, 2.0, true),
+			(7680.0, 4320.0, 1.0, true),
+			(7681.0, 4320.0, 1.0, false),
+			(3840.25, 2160.0, 2.0, true),
+			(3840.5, 2160.0, 2.0, false),
+			(1280.0, 4321.0, 1.0, false),
+			(0.0, 720.0, 1.0, false),
+			(-1280.0, 720.0, 1.0, false),
+			(0.5, 720.0, 1.0, false),
+			(1280.0, 720.0, 0.0, false),
+			(1280.0, 720.0, -1.0, false),
+			(f64::MAX, 720.0, 2.0, false),
+			(f64::NAN, 720.0, 1.0, false),
+			(1280.0, f64::INFINITY, 1.0, false),
+			(1280.0, 720.0, f64::NAN, false),
+			(1280.0, 720.0, f64::INFINITY, false),
+		] {
+			assert_eq!(picked_filter_within_limits(width, height, scale), expected);
+		}
+	}
 
 	#[test]
 	fn system_picker_wait_is_bounded_and_rejects_results_after_teardown() {

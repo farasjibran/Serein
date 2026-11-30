@@ -91,6 +91,8 @@ jobs:
           cache-workspace-crates: true
       - name: Package Intel app
         run: cargo xtask package
+      - name: Test macOS screen picker (synthetic)
+        run: cargo test --locked --release -p discord-voice --lib screen::capture::imp::tests
       - name: Verify and archive Intel app
         run: |
           lipo dist/Serein.app/Contents/MacOS/serein -verify_arch x86_64
