@@ -14,7 +14,7 @@
 - Updated Homebrew release automation to select ARM64 or X64 archives and checksums, including migration of the existing ARM-only cask.
 - Documented both archive names and the remaining validation gap.
 - Fixed the macOS screen picker crash by using its filter-only callback instead of the metadata callback, which queried an unavailable `includedDisplays` key on macOS 14. Screen and window size checks and cancellation remain in place; draft Intel CI runs synthetic picker regression tests.
-- Upload the already-zipped Intel preview artifact directly so the downloaded ZIP extracts to `Serein.app` in one step, retaining its permissions and ad-hoc signature.
+- Upload the already-zipped Intel preview artifact directly so the downloaded ZIP extracts to `Serein.app` in one step, retaining its permissions and ad-hoc signature. Release smoke checks the direct-upload configuration.
 
 ## Verification
 
