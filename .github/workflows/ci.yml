@@ -100,8 +100,8 @@ jobs:
           ditto -c -k --keepParent dist/Serein.app Serein-macOS-X64-adhoc.zip
       - uses: actions/upload-artifact@v7.0.1
         with:
-          name: serein-macOS-X64-adhoc
           path: Serein-macOS-X64-adhoc.zip
+          archive: false
           if-no-files-found: error
           retention-days: 14
   extension-sdk:
