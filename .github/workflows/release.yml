@@ -123,8 +123,8 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             binary="$PACKAGE_ROOT/Serein.app/Contents/MacOS/serein"
             case "$RUNNER_ARCH" in
-              ARM64) lipo -verify_arch arm64 "$binary" ;;
-              X64) lipo -verify_arch x86_64 "$binary" ;;
+              ARM64) lipo "$binary" -verify_arch arm64 ;;
+              X64) lipo "$binary" -verify_arch x86_64 ;;
               *) echo "Unsupported Mac architecture: $RUNNER_ARCH" >&2; exit 1 ;;
             esac
           fi

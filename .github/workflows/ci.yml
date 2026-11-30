@@ -75,15 +75,25 @@ jobs:
     if: github.event_name == 'pull_request' && github.event.pull_request.draft == true
     runs-on: macos-15-intel
     timeout-minutes: 90
+    # Faster preview build only; production releases retain the full release profile.
+    env:
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Select Xcode with macOS 26 SDK
         run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
       - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2.9.2
+        with:
+          key: intel-draft-package-fast-v1
+          cache-on-failure: true
+          cache-workspace-crates: true
       - name: Package Intel app
+        run: cargo xtask package
+      - name: Verify and archive Intel app
         run: |
-          cargo xtask package
-          lipo -verify_arch x86_64 dist/Serein.app/Contents/MacOS/serein
+          lipo dist/Serein.app/Contents/MacOS/serein -verify_arch x86_64
           codesign --verify --strict dist/Serein.app
           ditto -c -k --keepParent dist/Serein.app Serein-macOS-X64-adhoc.zip
       - uses: actions/upload-artifact@v7.0.1
