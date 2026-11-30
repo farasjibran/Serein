@@ -84,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, windows-11-arm]
+        os: [macos-latest, macos-15-intel, windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
@@ -102,6 +102,9 @@ jobs:
         with:
           name: release-manifests
           path: .
+      - name: Select Xcode with macOS 26 SDK
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
       - uses: dtolnay/rust-toolchain@1.99.1
         with:
           components: rustfmt, clippy
@@ -117,6 +120,14 @@ jobs:
       - name: Package app
         run: |
           cargo xtask package
+          if [ "$RUNNER_OS" = macOS ]; then
+            binary="$PACKAGE_ROOT/Serein.app/Contents/MacOS/serein"
+            case "$RUNNER_ARCH" in
+              ARM64) lipo "$binary" -verify_arch arm64 ;;
+              X64) lipo "$binary" -verify_arch x86_64 ;;
+              *) echo "Unsupported Mac architecture: $RUNNER_ARCH" >&2; exit 1 ;;
+            esac
+          fi
           mkdir release-assets
           echo "ASSET=serein-$TAG-$RUNNER_OS-$RUNNER_ARCH" >> "$GITHUB_ENV"
       - name: Sign, notarize and verify Mac app
