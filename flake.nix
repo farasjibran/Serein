@@ -2,7 +2,8 @@
     description = "Tiny, performant, native Discord client written in Rust (egui/wgpu)";
 
     inputs = {
-        nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
+        # Nixpkgs 26.11 dropped x86_64-darwin, which this flake still supports.
+        nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-26.05";
         flake-parts = {
             url = "github:hercules-ci/flake-parts";
             inputs.nixpkgs-lib.follows = "nixpkgs";

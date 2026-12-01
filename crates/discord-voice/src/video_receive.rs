@@ -2321,6 +2321,7 @@ mod tests {
 
 	#[cfg(target_os = "macos")]
 	#[test]
+	#[ignore = "requires a working VideoToolbox hardware decoder"]
 	fn hardware_decoder_round_trips_an_openh264_keyframe() {
 		use openh264::{
 			OpenH264API,

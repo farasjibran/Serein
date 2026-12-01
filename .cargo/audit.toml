@@ -1,5 +1,9 @@
 [advisories]
 ignore = [
+    # This workspace pins stable Rust 1.99.1; curve25519-dalek 4.x enables the
+    # affected AVX-512 backend only under cfg(nightly), which the pinned compiler omits.
+    # Re-evaluate when changing the toolchain or migrating the MLS dependency stack.
+    "RUSTSEC-2026-0620",
     # ttf-parser is unmaintained (informational, not a vulnerability). It arrives transitively
     # through owned_ttf_parser -> ab_glyph, pulled in by the pinned egui revision; this
     # workspace has no direct dependency on it and no path to update it independently.
