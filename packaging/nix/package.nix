@@ -9,6 +9,7 @@
     swift,
     swiftpm,
     swiftPackages,
+    apple-sdk_26,
     wrapGAppsHook4,
     autoPatchelfHook,
     glib,
