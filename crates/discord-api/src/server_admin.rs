@@ -627,10 +627,7 @@ mod sticker_tests {
 			net::TcpListener,
 			time::Instant,
 		};
-		// Paused time stays put until this test advances it. A one-millisecond step lets the
-		// request reach the cooldown without opening it, so a sample taken before the wait
-		// still sees `before`. The hour step is the admission gate.
-		tokio::time::pause();
+		// Use the active runtime clock so advancing admission is deterministic across targets.
 		let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
 		let mut api = DiscordApi::new(Arc::new(
 			SessionSecret::from_owner_input("SYNTHETIC_TIMEOUT_CLOCK".into()).unwrap(),
@@ -639,7 +636,7 @@ mod sticker_tests {
 		api.base = format!("http://{}", listener.local_addr().unwrap());
 		let before = 1_700_000_000_000;
 		let after = before + 120_000;
-		let admitted = Instant::now() + Duration::from_secs(3600);
+		let admitted = Instant::now() + Duration::from_millis(100);
 		*api.cooldown.lock().await = admitted;
 		*api.timeout_clock.lock().unwrap() = Some(Arc::new(move || {
 			if Instant::now() >= admitted {
@@ -703,8 +700,10 @@ mod sticker_tests {
 			)
 			.await
 		});
-		tokio::time::advance(Duration::from_millis(1)).await;
-		tokio::time::advance(Duration::from_secs(3600)).await;
+		for _ in 0..8 {
+			tokio::task::yield_now().await;
+		}
+		tokio::time::sleep_until(admitted).await;
 		assert!(matches!(action.await.unwrap(), Ok(Outcome::Member(_))));
 		server.await.unwrap();
 	}
