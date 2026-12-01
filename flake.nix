@@ -2,8 +2,13 @@
     description = "Tiny, performant, native Discord client written in Rust (egui/wgpu)";
 
     inputs = {
-        # Nixpkgs 26.11 dropped x86_64-darwin, which this flake still supports.
+        # Release 26.05 retains x86_64-darwin support; unstable has dropped it.
+        # Rust 1.99.1 matches the repository's pinned toolchain and Cargo.lock MSRVs.
         nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-26.05";
+        rust-overlay = {
+            url = "github:oxalica/rust-overlay";
+            inputs.nixpkgs.follows = "nixpkgs";
+        };
         flake-parts = {
             url = "github:hercules-ci/flake-parts";
             inputs.nixpkgs-lib.follows = "nixpkgs";
@@ -14,6 +19,7 @@
         self,
         nixpkgs,
         flake-parts,
+        rust-overlay,
         ...
     }:
         flake-parts.lib.mkFlake {inherit inputs;} {
@@ -28,8 +34,16 @@
                 pkgs,
                 system,
                 ...
-            }: {
-                packages.serein = pkgs.callPackage ./packaging/nix/package.nix {};
+            }: let
+                rustToolchain = rust-overlay.lib.mkRustBin {} pkgs;
+            in {
+                packages.serein = pkgs.callPackage ./packaging/nix/package.nix {
+                    rustPlatform = pkgs.makeRustPlatform {
+                        rustc = rustToolchain.stable."1.99.1".default;
+                        cargo = rustToolchain.stable."1.99.1".default;
+                        inherit (pkgs) stdenv;
+                    };
+                };
                 packages.default = config.packages.serein;
 
                 devShells.default = pkgs.mkShell {

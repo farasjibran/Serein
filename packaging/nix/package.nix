@@ -137,7 +137,7 @@ in
             lib.optionals isLinux (toolkitDeps ++ graphicsDeps ++ windowingDeps ++ audioDeps ++ gstPlugins)
             ++ lib.optionals isDarwin [
                 apple-sdk_26
-                swiftPackages.stdlib
+                swiftPackages.swift
             ];
 
         # winit loads these libraries dynamically; retain them in the runtime RPATH.
@@ -151,7 +151,7 @@ in
         # Swift 6 split the stdlib out of the toolchain and SDK: the final Rust
         # link needs the SDK overlays plus the store stdlib/toolchain libs.
         preBuild = lib.optionalString isDarwin ''
-            export RUSTFLAGS="$RUSTFLAGS -L native=$SDKROOT/usr/lib/swift -L native=${lib.getLib swiftPackages.stdlib}/lib -L native=${lib.getDev swiftPackages.stdlib}/lib -L native=${lib.getLib swift}/lib"
+            export RUSTFLAGS="$RUSTFLAGS -L native=$SDKROOT/usr/lib/swift -L native=${lib.getLib swiftPackages.swift}/lib -L native=${lib.getDev swiftPackages.swift}/lib -L native=${lib.getLib swift}/lib"
         '';
 
         preFixup = lib.optionalString isLinux ''
