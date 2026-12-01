@@ -9,7 +9,6 @@
     swift,
     swiftpm,
     swiftPackages,
-    apple-sdk_14,
     wrapGAppsHook4,
     autoPatchelfHook,
     glib,
@@ -136,7 +135,7 @@ in
         buildInputs =
             lib.optionals isLinux (toolkitDeps ++ graphicsDeps ++ windowingDeps ++ audioDeps ++ gstPlugins)
             ++ lib.optionals isDarwin [
-                apple-sdk_14
+                apple-sdk_26
                 swiftPackages.swift
             ];
 
