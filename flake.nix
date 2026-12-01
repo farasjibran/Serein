@@ -40,17 +40,22 @@
                 rustToolchain = rust-overlay.lib.mkRustBin {} pkgs;
                 darwinPkgs = import nixpkgs-unstable {
                     inherit system;
+                    config.allowDeprecatedx86_64Darwin = "force";
                 };
             in {
-                packages.serein = pkgs.callPackage ./packaging/nix/package.nix {
-                    rustPlatform = pkgs.makeRustPlatform {
-                        rustc = rustToolchain.stable."1.99.1".default;
-                        cargo = rustToolchain.stable."1.99.1".default;
-                        inherit (pkgs) stdenv;
-                    };
-                    swiftPackages = darwinPkgs.swiftPackages;
-                    apple-sdk_26 = darwinPkgs.apple-sdk_26;
-                };
+                packages.serein = pkgs.callPackage ./packaging/nix/package.nix (
+                    {
+                        rustPlatform = pkgs.makeRustPlatform {
+                            rustc = rustToolchain.stable."1.99.1".default;
+                            cargo = rustToolchain.stable."1.99.1".default;
+                            inherit (pkgs) stdenv;
+                        };
+                    }
+                    // pkgs.lib.optionalAttrs pkgs.stdenv.isDarwin {
+                        swiftPackages = darwinPkgs.swiftPackages;
+                        apple-sdk_26 = darwinPkgs.apple-sdk_26;
+                    }
+                );
                 packages.default = config.packages.serein;
 
                 devShells.default = pkgs.mkShell {
