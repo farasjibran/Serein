@@ -16,7 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel, windows-latest, windows-11-arm, ubuntu-latest]
+        # Fork builds macOS only, on the Intel runner; the Windows and Linux steps below stay inert.
+        os: [macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.1

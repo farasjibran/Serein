@@ -10,8 +10,10 @@ Actions variable `PACKAGE_SIGNING_FINGERPRINT` with its full fingerprint. Run th
 `tag` (an existing Serein release), `channel` (`nightly` or `production`) and
 `base_url` (the final HTTPS root). It downloads the distribution-labelled assets,
 verifies their release `SHA256SUMS`, signs repositories and uploads the
-`signed-package-repositories` artifact. The release workflow calls the same workflow
-after publishing a release and deploys the merged tree to GitHub Pages. Manual runs
+`signed-package-repositories` artifact. The upstream release workflow calls the same
+workflow after publishing a release and deploys the merged tree to GitHub Pages. This
+fork publishes macOS only and no longer calls it, so dispatch the workflow by hand when
+Linux repositories are needed. Manual runs
 deploy only when their `deploy` input is enabled; otherwise they leave a reviewable
 artifact without changing the site.
 

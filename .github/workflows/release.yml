@@ -84,7 +84,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel, windows-latest, windows-11-arm]
+        # Fork builds the Intel target only; re-add macos-latest before publishing an Apple Silicon asset.
+        os: [macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
@@ -162,16 +163,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  linux:
-    needs: prepare
-    if: needs.prepare.outputs.release == 'true'
-    uses: ./.github/workflows/linux-packages.yml
-    with:
-      release: true
-      tag: ${{ needs.prepare.outputs.tag }}
-
   publish:
-    needs: [prepare, build, linux]
+    needs: [prepare, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -205,18 +198,3 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: bun .github/release/release.mjs publish
-
-  repositories:
-    needs: [prepare, build, linux, publish]
-    if: needs.prepare.outputs.release == 'true'
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/package-repositories.yml
-    with:
-      tag: ${{ needs.prepare.outputs.tag }}
-      channel: ${{ inputs.channel || 'nightly' }}
-      base_url: https://viceverse-cz.github.io/Serein
-      deploy: true
-    secrets: inherit
