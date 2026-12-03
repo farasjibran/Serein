@@ -105,8 +105,9 @@ jobs:
       - name: Select Xcode with macOS 26 SDK
         if: runner.os == 'macOS' && runner.arch == 'X64'
         run: sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1
           components: rustfmt, clippy
       - name: Install NSIS
         if: runner.os == 'Windows'
@@ -116,6 +117,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: 1.4.2
+          # The windows-11-arm cache restores without bun.exe; download it there instead.
+          no-cache: ${{ matrix.os == 'windows-11-arm' }}
       - run: bun tests/login-handoff.cjs
       - name: Package app
         run: |
