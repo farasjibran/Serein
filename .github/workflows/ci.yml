@@ -75,6 +75,9 @@ jobs:
         with:
           name: serein-${{ runner.os }}-${{ runner.arch }}-unsigned
           path: dist/
+          # cargo xtask package seals assets/licenses/dependencies/.gitattributes into the app;
+          # without this the artifact drops it and the downloaded bundle fails codesign --verify.
+          include-hidden-files: true
   intel-draft-package:
     if: github.event_name == 'pull_request' && github.event.pull_request.draft == true
     runs-on: macos-15-intel
