@@ -84,12 +84,15 @@ async fn login_metadata(
 				}
 			}
 			socket
-				.close(Some(CloseFrame {
+				.send(Frame::Close(Some(CloseFrame {
 					code: CloseCode::Library(4004),
 					reason: "synthetic stop".into(),
-				}))
+				})))
 				.await
 				.unwrap();
+			// Keep the peer open until the client consumes the terminal close frame,
+			// even if a second heartbeat races it into the receive buffer.
+			socket
 		};
 		let client = run_inner(
 			Arc::new(
@@ -128,7 +131,7 @@ async fn login_metadata(
 			},
 			Some(&endpoint),
 		);
-		let ((), result) = tokio::join!(server, client);
+		let (_socket, result) = tokio::join!(server, client);
 		assert_eq!(
 			result,
 			Err(Failure::Expired),
