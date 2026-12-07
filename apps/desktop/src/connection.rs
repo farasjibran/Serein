@@ -247,8 +247,9 @@ impl Connection {
 		secret: Arc<SessionSecret>,
 		generation: u64,
 		expected_user: Option<model::Id>,
+		// The account the token names; only selects a remembered status, never checks READY.
+		token_account: Option<model::Id>,
 		cached_presence: BTreeMap<model::Id, model::OwnPresence>,
-		api_proxy: watch::Receiver<Option<discord_api::proxy::ApiProxy>>,
 		ctx: egui::Context,
 	) -> Self {
 		let (commands, mut receive) = mpsc::channel(COMMAND_SLOTS);
@@ -309,8 +310,8 @@ impl Connection {
             let result=async {
                 // As the desktop client loads its page before anything else, so the identity
                 // names the current web build from the first request on.
-                discord_api::ensure_build_number(&api_proxy).await;
-                let api=DiscordApi::with_proxy(secret.clone(), api_proxy)?.reporting_expiry(api_expiry);
+                discord_api::ensure_build_number().await;
+                let api=DiscordApi::new(secret.clone())?.reporting_expiry(api_expiry);
                 // The Gateway identify below carries the installation ID once Discord has issued one.
                 api.ensure_installation().await;
                 // Like the web client (unofficial), nothing asks REST who this is or where the
@@ -319,7 +320,7 @@ impl Connection {
                 let (identity_send,identity)=watch::channel(None::<model::User>);
                 let api=Arc::new(api);
 				// Only a saved login knows its account before READY.
-				let cached = expected_user.and_then(|id| cached_presence.get(&id)).cloned().filter(|presence| presence.valid());
+				let cached = expected_user.or(token_account).and_then(|id| cached_presence.get(&id)).cloned().filter(|presence| presence.valid());
 				let account_presence_send = Arc::new(account_presence_send);
 				let presence_sync = PresenceSync {
                     identity: identity.clone(),
@@ -3399,6 +3400,8 @@ mod tests {
 			deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		});
 		for event in [
 			unrelated_state,
@@ -3476,6 +3479,8 @@ mod tests {
 				deafened: muted,
 				video,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			})
 		};
 		let calls = Arc::new(Mutex::new(RecipientCalls::default()));
@@ -3767,6 +3772,8 @@ mod tests {
 				deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			}),
 			owner,
 			&channels,
@@ -3888,6 +3895,8 @@ mod tests {
 				deafened: false,
 				video: false,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			})
 		};
 		// Peer joined before dequeue: same request and membership are insufficient.
@@ -4083,6 +4092,8 @@ mod tests {
 				deafened: muted,
 				video,
 				streaming: false,
+				suppressed: false,
+				request_to_speak: false,
 			});
 			{
 				let channels = channels.lock().unwrap();
@@ -4116,6 +4127,8 @@ mod tests {
 			deafened: false,
 			video: false,
 			streaming: false,
+			suppressed: false,
+			request_to_speak: false,
 		});
 		{
 			let channels = channels.lock().unwrap();
